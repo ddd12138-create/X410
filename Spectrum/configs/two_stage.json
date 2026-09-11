@@ -1,0 +1,13 @@
+{
+  "detector": {
+    "model_name": "yolov5",
+    "weight_path": "C:\\Users\\admin\\Desktop\\X310\\Spectrum\\weights\\weight\\RFUAV_stage1.pt"
+  },
+  "classifier": {
+    "weight_path": "C:\\Users\\admin\\Desktop\\X310\\Spectrum\\weights\\weight\\exp1\\ResNet50.pth",
+    "cfg": "C:\\Users\\admin\\Desktop\\X310\\Spectrum\\configs\\inference_rfuav5.yaml",
+    "model": "resnet50"
+  },
+  "target_dir": "C:\\Users\\admin\\Desktop\\X310\\IQ_dataset\\RFUAV",
+  "save_dir": "C:\\Users\\admin\\Desktop\\X310\\Spectrum\\results"
+}

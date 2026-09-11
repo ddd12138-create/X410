@@ -1,0 +1,15 @@
+train: /home/ubuntu/RFUAV_X410_Console/rfuav/dataset/yunzhuo_h16/train
+val: /home/ubuntu/RFUAV_X410_Console/rfuav/dataset/yunzhuo_h16/valid
+save_path: /home/ubuntu/RFUAV_X410_Console/rfuav/example/classify/ckpt/trained
+model: resnet18
+weights: ""
+batch_size: 8
+image_size: 224
+num_classes: 1
+class_names:
+  YunZhuo-H16: 0
+device: cpu
+num_epochs: 12
+shuffle: true
+lr: 0.0001
+optimizer: None

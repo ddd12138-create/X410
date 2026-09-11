@@ -1,0 +1,28 @@
+# RFUAV IQ recordings (tens of GB). Download separately — see README.
+IQ_dataset/RFUAV/
+
+# Model weights (~150 MB). Restore with Spectrum/tools/download_rfuav_weights.py
+Spectrum/weights/weight/**/*.pth
+Spectrum/weights/weight/**/*.pt
+Spectrum/weights/.cache/
+
+# Qt / MSVC build tree
+Spectrum/build_x410_console/
+
+# Captured IQ spool from X310 tests
+Functional_Verification/iq_spool/*.sc16
+Functional_Verification/iq_spool/*.meta
+
+# Python / OS / logs
+**/__pycache__/
+*.py[cod]
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
+
+# Generated smoke / debug outputs
+Spectrum/results/*
+!Spectrum/results/.gitkeep

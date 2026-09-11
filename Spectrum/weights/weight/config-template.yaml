@@ -1,0 +1,19 @@
+batch_size: 1
+class_names:
+  DJIAVATA2: 0
+  DJIFPVCOMBO: 1
+  DJIMAVIC3PRO: 2
+  DJIMINI3: 3
+  DJIMINI4PRO: 4
+device: cpu
+image_size: 224
+lr: 1.0e-05
+model: resnet50
+num_classes: 5
+num_epochs: 150
+optimizer: None
+save_path: results
+shuffle: true
+train: .
+val: .
+weights: weights/weight/exp1/ResNet50.pth

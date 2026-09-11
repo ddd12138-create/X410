@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "nsamples": 3000000,
+  "rate_hz": 10000000.0,
+  "tune_hz": 100000000.0,
+  "power": 5.047548938819091e-07,
+  "peak_amp": 0.002990878187119961,
+  "snr_like_db": 31.690448411575414,
+  "peak_offset_hz": 0.0,
+  "bw_est_hz": 3662.109375,
+  "label": "narrow_or_cw_candidate",
+  "file": "iq_000001.sc16",
+  "bytes": 12000000
+}

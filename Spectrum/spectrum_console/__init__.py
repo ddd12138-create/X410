@@ -1,0 +1,1 @@
+"""Spectrum offline console package."""

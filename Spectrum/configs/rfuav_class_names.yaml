@@ -1,0 +1,14 @@
+# Same as inference_rfuav5.yaml — used by two_stage.json / Stage2Classifier
+batch_size: 1
+class_names:
+  DJIAVATA2: 0
+  DJIFPVCOMBO: 1
+  DJIMAVIC3PRO: 2
+  DJIMINI3: 3
+  DJIMINI4PRO: 4
+device: cpu
+image_size: 224
+model: resnet50
+num_classes: 5
+weights: c:/Users/admin/Desktop/X310/Spectrum/weights/weight/exp1/ResNet50.pth
+shuffle: true
