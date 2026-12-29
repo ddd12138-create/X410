@@ -5,8 +5,8 @@
 与收数解耦：只读 spool 中的 *.ready / *.sc16，不直接访问 USRP。
 
 示例:
-  python x310_identify_worker.py --spool ./iq_spool --once
-  python x310_identify_worker.py --spool ./iq_spool --poll 0.2
+  python x410_identify_worker.py --spool ./iq_spool --once
+  python x410_identify_worker.py --spool ./iq_spool --poll 0.2
 """
 
 from __future__ import annotations
@@ -113,11 +113,11 @@ def process_one(dat: Path, ready: Path, meta_path: Path, out_dir: Path, delete: 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Identify worker for sc16 IQ spool")
-    parser.add_argument("--spool", type=Path, default=Path(r"C:\Users\admin\Desktop\X310\iq_spool"))
+    parser.add_argument("--spool", type=Path, default=Path(r"C:\Users\admin\Desktop\X410\iq_spool"))
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path(r"C:\Users\admin\Desktop\X310\iq_spool\results"),
+        default=Path(r"C:\Users\admin\Desktop\X410\iq_spool\results"),
     )
     parser.add_argument("--poll", type=float, default=0.2, help="轮询间隔秒")
     parser.add_argument("--once", action="store_true", help="处理完当前已有分片后退出")
@@ -134,7 +134,7 @@ def main() -> int:
     spool = args.spool
     spool.mkdir(parents=True, exist_ok=True)
     print("=" * 70)
-    print("X310 识别进程 (读 sc16 分片 / 与收数分离)")
+    print("X410 识别进程 (读 sc16 分片 / 与收数分离)")
     print("=" * 70)
     print(f"spool = {spool}")
     print(f"out   = {args.out}")

@@ -1,6 +1,6 @@
-# X310 无人机频谱检测
+# X410 无人机频谱检测
 
-基于 USRP X310 / RFUAV 的 **频谱检测与无人机图传机型识别** 工程。Windows 上运行离线 IQ 控制台：能量检测 + SNR 门控框选，再由 ResNet50 做五类分类。
+基于 USRP X410 / RFUAV 的 **频谱检测与无人机图传机型识别** 工程。Windows 上运行离线 IQ 控制台：能量检测 + SNR 门控框选，再由 ResNet50 做五类分类。
 
 测向（AOA/DOA）在独立仓库：[ddd12138-create/AOA](https://github.com/ddd12138-create/AOA)。
 
@@ -32,9 +32,9 @@ python tools\verify_rfuav5_classify.py
 |------|------|
 | `Spectrum/` | 主工程：Qt 控制台 + Python 检测桥 + RFUAV 运行库 |
 | `IQ_dataset/` | IQ 下载脚本（数据需另下，见上） |
-| `Functional_Verification/` | X310 收发 / 识别功能验证脚本 |
+| `Functional_Verification/` | X410 收发 / 识别功能验证脚本 |
 | `uhd_images/` | USRP X300/X310 FPGA 镜像 |
-| `X310硬件实物/` | 主机、TwinRX、同步时钟照片 |
+| `X410硬件实物/` | 主机、TwinRX、同步时钟照片 |
 
 ## Spectrum 控制台
 

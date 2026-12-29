@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-X310 频谱检测：按 RFUAV 两阶段流水线识别无人机，并实时显示带框/机型标注的瀑布图。
+X410 频谱检测：按 RFUAV 两阶段流水线识别无人机，并实时显示带框/机型标注的瀑布图。
 
 参考工程: https://github.com/kitoweeknd/RFUAV
   Stage-1  YOLOv5   : 频谱图上框选无人机信号
@@ -10,9 +10,9 @@ X310 频谱检测：按 RFUAV 两阶段流水线识别无人机，并实时显�
 默认读取 Spectrum/two_stage.json（权重来自 HuggingFace kitofrank/RFUAV）。
 
 示例:
-  python x310_iq_drone_waterfall.py --iq ..\\IQ_dataset\\DJI_Phantom_4\\DJI_phantom_4_2G_t0.25s.sc16
-  python x310_iq_drone_waterfall.py --iq drone.sc16 --two-stage-cfg two_stage.json
-  python x310_iq_drone_waterfall.py --iq drone.sc16 --no-two-stage
+  python x410_iq_drone_waterfall.py --iq ..\\IQ_dataset\\DJI_Phantom_4\\DJI_phantom_4_2G_t0.25s.sc16
+  python x410_iq_drone_waterfall.py --iq drone.sc16 --two-stage-cfg two_stage.json
+  python x410_iq_drone_waterfall.py --iq drone.sc16 --no-two-stage
 """
 
 from __future__ import annotations
@@ -579,7 +579,7 @@ class AnnotatedWaterfallPlayer:
         interval_ms: int = 40,
         cmap: str = "jet",
         loop: bool = True,
-        title: str = "X310 / RFUAV Two-Stage Waterfall",
+        title: str = "X410 / RFUAV Two-Stage Waterfall",
         det_size: tuple[int, int] = (640, 480),
     ):
         self.iq = iq
@@ -922,7 +922,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
 
     print("=" * 70)
-    print("X310 IQ -> RFUAV Two-Stage (YOLO + ResNet) + Waterfall")
+    print("X410 IQ -> RFUAV Two-Stage (YOLO + ResNet) + Waterfall")
     print("=" * 70)
     print(f"file   = {info['path']}")
     print(f"dtype  = {info['dtype']}")
@@ -984,7 +984,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         interval_ms=args.interval_ms,
         cmap=args.cmap,
         loop=not args.no_loop,
-        title=f"X310 Two-Stage | {Path(args.iq).name}",
+        title=f"X410 Two-Stage | {Path(args.iq).name}",
     )
     try:
         player.run()
