@@ -6,7 +6,7 @@
 每个分片写完后创建同名 .ready 标记，供识别进程消费。
 
 示例:
-  python x310_recv_worker.py --spool ./iq_spool --rate 25e6 --chunk-sec 0.5 --chunks 10
+  python x410_recv_worker.py --spool ./iq_spool --rate 25e6 --chunk-sec 0.5 --chunks 10
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 
 DEFAULT_IMAGES_DIRS = [
     Path(r"C:\Program Files\UHD\share\uhd\images"),
-    Path(r"C:\Users\admin\Desktop\X310\uhd_images"),
+    Path(r"C:\Users\admin\Desktop\X410\uhd_images"),
 ]
 
 DEFAULT_RX_EXE = Path(r"C:\Program Files\UHD\lib\uhd\examples\rx_samples_to_file.exe")
@@ -84,10 +84,10 @@ def capture_chunk(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="X310 C++ recv worker (sc16 chunks)")
+    parser = argparse.ArgumentParser(description="X410 C++ recv worker (sc16 chunks)")
     parser.add_argument("--args", default="type=x300,resource=RIO0")
     parser.add_argument("--ref", default="external", choices=("external", "internal", "gpsdo"))
-    parser.add_argument("--spool", type=Path, default=Path(r"C:\Users\admin\Desktop\X310\iq_spool"))
+    parser.add_argument("--spool", type=Path, default=Path(r"C:\Users\admin\Desktop\X410\iq_spool"))
     parser.add_argument("--rate", type=float, default=25e6)
     parser.add_argument("--freq", type=float, default=2.4e9)
     parser.add_argument("--gain", type=float, default=30.0)
@@ -118,7 +118,7 @@ def main() -> int:
     spool.mkdir(parents=True, exist_ok=True)
 
     print("=" * 70)
-    print("X310 收数进程 (C++ rx_samples_to_file / sc16 / 单通道)")
+    print("X410 收数进程 (C++ rx_samples_to_file / sc16 / 单通道)")
     print("=" * 70)
     print(f"exe      = {exe}")
     print(f"args     = {args_ns.args}")

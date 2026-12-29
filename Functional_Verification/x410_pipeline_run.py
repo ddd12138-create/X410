@@ -6,9 +6,9 @@
   [identify_worker]
 
 示例:
-  python x310_pipeline_run.py
-  python x310_pipeline_run.py --rate 25e6 --chunks 6 --chunk-sec 0.4
-  python x310_pipeline_run.py --rate 50e6 --freq 2.45e9
+  python x410_pipeline_run.py
+  python x410_pipeline_run.py --rate 25e6 --chunks 6 --chunk-sec 0.4
+  python x410_pipeline_run.py --rate 50e6 --freq 2.45e9
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_SPOOL = Path(r"C:\Users\admin\Desktop\X310\iq_spool")
+DEFAULT_SPOOL = Path(r"C:\Users\admin\Desktop\X410\iq_spool")
 
 
 def main() -> int:
@@ -48,8 +48,8 @@ def main() -> int:
         stop_file.unlink()
 
     py = sys.executable
-    recv_script = HERE / "x310_recv_worker.py"
-    id_script = HERE / "x310_identify_worker.py"
+    recv_script = HERE / "x410_recv_worker.py"
+    id_script = HERE / "x410_identify_worker.py"
 
     recv_cmd = [
         py,
@@ -78,7 +78,7 @@ def main() -> int:
         id_cmd.append("--keep")
 
     print("=" * 70)
-    print("X310 多进程流水线: C++收数  +  Python识别")
+    print("X410 多进程流水线: C++收数  +  Python识别")
     print("=" * 70)
     print("recv:", " ".join(recv_cmd))
     print("id  :", " ".join(id_cmd))

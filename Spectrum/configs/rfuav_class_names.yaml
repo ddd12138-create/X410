@@ -10,5 +10,5 @@ device: cpu
 image_size: 224
 model: resnet50
 num_classes: 5
-weights: c:/Users/admin/Desktop/X310/Spectrum/weights/weight/exp1/ResNet50.pth
+weights: c:/Users/admin/Desktop/X410/Spectrum/weights/weight/exp1/ResNet50.pth
 shuffle: true

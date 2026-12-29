@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 
 SPECTRUM_ROOT = Path(__file__).resolve().parents[1]
-X310_ROOT = SPECTRUM_ROOT.parent
+X410_ROOT = SPECTRUM_ROOT.parent
 RFUAV_ROOT = SPECTRUM_ROOT / "RFUAV"
-IQ_ROOT = X310_ROOT / "IQ_dataset" / "RFUAV"
+IQ_ROOT = X410_ROOT / "IQ_dataset" / "RFUAV"
 WEIGHT_ROOT = SPECTRUM_ROOT / "weights" / "weight"
 CLA_WEIGHT = WEIGHT_ROOT / "exp1" / "ResNet50.pth"
 DET_WEIGHT = WEIGHT_ROOT / "RFUAV_stage1.pt"

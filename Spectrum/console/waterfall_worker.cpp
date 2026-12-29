@@ -40,7 +40,7 @@ QString resolveBridgePy()
     candidates << QDir::cleanPath(appDir + "/../../../../bridge/waterfall_live_bridge.py");
     candidates << qEnvironmentVariable("SPECTRUM_BRIDGE_PY");
     candidates << qEnvironmentVariable("X410_BRIDGE_PY");
-    candidates << QStringLiteral("C:/Users/admin/Desktop/X310/Spectrum/bridge/waterfall_live_bridge.py");
+    candidates << QStringLiteral("C:/Users/admin/Desktop/X410/Spectrum/bridge/waterfall_live_bridge.py");
     return firstExisting(candidates);
 }
 
@@ -76,7 +76,7 @@ QString resolveSpectrumRoot()
         return QDir::cleanPath(env);
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
-        QStringLiteral("C:/Users/admin/Desktop/X310/Spectrum"),
+        QStringLiteral("C:/Users/admin/Desktop/X410/Spectrum"),
         // build_x410_console/Release -> Spectrum
         QDir::cleanPath(appDir + "/../.."),
         QDir::cleanPath(appDir + "/../../.."),
@@ -101,7 +101,7 @@ QString resolveRfuavRoot()
     QStringList candidates;
     if (!spectrum.isEmpty())
         candidates << spectrum + "/RFUAV";
-    candidates << QStringLiteral("C:/Users/admin/Desktop/X310/Spectrum/RFUAV");
+    candidates << QStringLiteral("C:/Users/admin/Desktop/X410/Spectrum/RFUAV");
     for (const QString &p : candidates) {
         const QDir d(QDir::cleanPath(p));
         if (d.exists(QStringLiteral("run_waterfall_live.py"))

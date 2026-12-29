@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-X310 多通道采样率对比测试（面向无人机射频接收等场景）
+X410 多通道采样率对比测试（面向无人机射频接收等场景）
 
 说明:
-  - 此前 x310_samplerate_test.py 默认 --channels 0，是【单通道】测试
+  - 此前 x410_samplerate_test.py 默认 --channels 0，是【单通道】测试
   - 同时开更多 RX 通道，【每通道采样率通常不会变高】，反而更容易因总吞吐上升而降低
   - TwinRX: 单通道最高可设 200 Msps；同板双通道时官方建议每路约 ≤100 Msps
   - 你的机器有 4 路 TwinRX (ch0..ch3)
@@ -11,9 +11,9 @@ X310 多通道采样率对比测试（面向无人机射频接收等场景）
 本脚本对比 1 / 2 / 4 通道在若干候选采样率下的稳定性。
 
 示例:
-  python x310_multichannel_rate_test.py
-  python x310_multichannel_rate_test.py --rates 25e6,50e6,66.666666e6,100e6
-  python x310_multichannel_rate_test.py --channel-sets 1,2,4
+  python x410_multichannel_rate_test.py
+  python x410_multichannel_rate_test.py --rates 25e6,50e6,66.666666e6,100e6
+  python x410_multichannel_rate_test.py --channel-sets 1,2,4
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import numpy as np
 
 DEFAULT_IMAGES_DIRS = [
     Path(r"C:\Program Files\UHD\share\uhd\images"),
-    Path(r"C:\Users\admin\Desktop\X310\uhd_images"),
+    Path(r"C:\Users\admin\Desktop\X410\uhd_images"),
 ]
 
 DEFAULT_RATES = [25e6, 50e6, 66.666666e6, 100e6]
@@ -213,7 +213,7 @@ def measure_config(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="X310 multi-channel sample-rate compare")
+    parser = argparse.ArgumentParser(description="X410 multi-channel sample-rate compare")
     parser.add_argument("--args", default="type=x300,resource=RIO0")
     parser.add_argument("--clock-source", default="external", choices=("external", "internal", "gpsdo"))
     parser.add_argument("--rates", default="", help="逗号分隔；默认 25/50/66.67/100 Msps")
@@ -233,7 +233,7 @@ def main() -> int:
     nsets = parse_ints(args.channel_sets)
 
     print("=" * 86)
-    print("X310 多通道采样率对比")
+    print("X410 多通道采样率对比")
     print("=" * 86)
     print(
         "要点: 增加通道数不会提高每通道采样率；总数据量 ≈ 通道数 × 采样率 × 4 Byte(sc16)。\n"

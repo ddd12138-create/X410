@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-X310 采样率测试 — UHD C++ 原生路径（benchmark_rate.exe）
+X410 采样率测试 — UHD C++ 原生路径（benchmark_rate.exe）
 
 默认:
   - 单通道 RX (channel 0)
@@ -8,9 +8,9 @@ X310 采样率测试 — UHD C++ 原生路径（benchmark_rate.exe）
   - 调用官方示例: C:\\Program Files\\UHD\\lib\\uhd\\examples\\benchmark_rate.exe
 
 示例:
-  python x310_cpp_samplerate_test.py
-  python x310_cpp_samplerate_test.py --rates 25e6,50e6,66.666666e6,100e6
-  python x310_cpp_samplerate_test.py --duration 3 --priority high
+  python x410_cpp_samplerate_test.py
+  python x410_cpp_samplerate_test.py --rates 25e6,50e6,66.666666e6,100e6
+  python x410_cpp_samplerate_test.py --duration 3 --priority high
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path
 
 DEFAULT_IMAGES_DIRS = [
     Path(r"C:\Program Files\UHD\share\uhd\images"),
-    Path(r"C:\Users\admin\Desktop\X310\uhd_images"),
+    Path(r"C:\Users\admin\Desktop\X410\uhd_images"),
 ]
 
 DEFAULT_BENCHMARK = Path(r"C:\Program Files\UHD\lib\uhd\examples\benchmark_rate.exe")
@@ -171,7 +171,7 @@ def run_one(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="X310 C++ benchmark_rate sample-rate sweep")
+    parser = argparse.ArgumentParser(description="X410 C++ benchmark_rate sample-rate sweep")
     parser.add_argument("--args", default="type=x300,resource=RIO0")
     parser.add_argument("--ref", default="external", choices=("external", "internal", "gpsdo"))
     parser.add_argument("--rates", default="", help="逗号分隔 Hz；空=默认列表")
@@ -197,7 +197,7 @@ def main() -> int:
     rates = parse_rates(args.rates) if args.rates.strip() else list(DEFAULT_RATES)
 
     print("=" * 78)
-    print("X310 采样率测试 (UHD C++ benchmark_rate / 单通道 / sc16)")
+    print("X410 采样率测试 (UHD C++ benchmark_rate / 单通道 / sc16)")
     print("=" * 78)
     print(f"exe           = {exe}")
     print(f"args          = {args.args}")

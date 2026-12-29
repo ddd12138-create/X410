@@ -9,7 +9,7 @@ Spectrum/weights/.cache/
 # Qt / MSVC build tree
 Spectrum/build_x410_console/
 
-# Captured IQ spool from X310 tests
+# Captured IQ spool from X410 tests
 Functional_Verification/iq_spool/*.sc16
 Functional_Verification/iq_spool/*.meta
 

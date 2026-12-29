@@ -472,9 +472,9 @@ QWidget* MainWindow::makeSpectrumTab(){
   m_wfIqEdit->setPlaceholderText("IQ_dataset/RFUAV/.../pack*_0-1s.iq");
   {
     const QStringList iqCandidates = {
-      QStringLiteral("C:/Users/admin/Desktop/X310/IQ_dataset/RFUAV/DJIMINI4PRO/DJI MINI4 PRO/VTSBW=10/pack1_0-1s.iq"),
-      QStringLiteral("C:/Users/admin/Desktop/X310/IQ_dataset/RFUAV/DJIMAVIC3PRO/DJI MAVIC3 PRO/VTSBW=10/pack1_0-1s.iq"),
-      QStringLiteral("C:/Users/admin/Desktop/X310/IQ_dataset/RFUAV/DJIMINI3/DJI MINI3/VTSBW=10/pack2_0-1s.iq"),
+      QStringLiteral("C:/Users/admin/Desktop/X410/IQ_dataset/RFUAV/DJIMINI4PRO/DJI MINI4 PRO/VTSBW=10/pack1_0-1s.iq"),
+      QStringLiteral("C:/Users/admin/Desktop/X410/IQ_dataset/RFUAV/DJIMAVIC3PRO/DJI MAVIC3 PRO/VTSBW=10/pack1_0-1s.iq"),
+      QStringLiteral("C:/Users/admin/Desktop/X410/IQ_dataset/RFUAV/DJIMINI3/DJI MINI3/VTSBW=10/pack2_0-1s.iq"),
     };
     for (const QString &cand : iqCandidates) {
       if (QFileInfo::exists(cand)) { m_wfIqEdit->setText(cand); break; }
@@ -999,7 +999,7 @@ static QString resolveExportPy()
       // Spectrum/build_x410_console/Release → Spectrum/tools/
       appDir + "/../../tools/export_demo_video.py",
       appDir + "/../../../tools/export_demo_video.py",
-      QStringLiteral("C:/Users/admin/Desktop/X310/Spectrum/tools/export_demo_video.py"),
+      QStringLiteral("C:/Users/admin/Desktop/X410/Spectrum/tools/export_demo_video.py"),
   });
 }
 
@@ -1033,7 +1033,7 @@ static QString resolveSpectrumRootForExport()
     return QDir::cleanPath(env);
   const QString appDir = QCoreApplication::applicationDirPath();
   const QStringList candidates = {
-      QStringLiteral("C:/Users/admin/Desktop/X310/Spectrum"),
+      QStringLiteral("C:/Users/admin/Desktop/X410/Spectrum"),
       QDir::cleanPath(appDir + "/../.."),
       QDir::cleanPath(appDir + "/../../.."),
       appDir + "/../../Spectrum",
@@ -1057,7 +1057,7 @@ static QString resolveRfuavRootForExport()
   QStringList candidates;
   if (!spectrum.isEmpty())
     candidates << spectrum + "/RFUAV";
-  candidates << QStringLiteral("C:/Users/admin/Desktop/X310/Spectrum/RFUAV");
+  candidates << QStringLiteral("C:/Users/admin/Desktop/X410/Spectrum/RFUAV");
   candidates << QCoreApplication::applicationDirPath() + "/../../RFUAV";
   candidates << QCoreApplication::applicationDirPath() + "/../../../RFUAV";
   for (const QString &p : candidates) {
@@ -1123,9 +1123,9 @@ void MainWindow::onExportDemoVideo()
   QString iq = m_wfIqEdit->text().trimmed();
   if (iq.isEmpty()) {
     const QStringList iqCands = {
-        QStringLiteral("C:/Users/admin/Desktop/X310/IQ_dataset/RFUAV/DJIMINI4PRO/DJI MINI4 PRO/VTSBW=10/pack1_0-1s.iq"),
-        QStringLiteral("C:/Users/admin/Desktop/X310/IQ_dataset/RFUAV/DJIMAVIC3PRO/DJI MAVIC3 PRO/VTSBW=10/pack1_0-1s.iq"),
-        QStringLiteral("C:/Users/admin/Desktop/X310/IQ_dataset/RFUAV/DJIMINI3/DJI MINI3/VTSBW=10/pack2_0-1s.iq"),
+        QStringLiteral("C:/Users/admin/Desktop/X410/IQ_dataset/RFUAV/DJIMINI4PRO/DJI MINI4 PRO/VTSBW=10/pack1_0-1s.iq"),
+        QStringLiteral("C:/Users/admin/Desktop/X410/IQ_dataset/RFUAV/DJIMAVIC3PRO/DJI MAVIC3 PRO/VTSBW=10/pack1_0-1s.iq"),
+        QStringLiteral("C:/Users/admin/Desktop/X410/IQ_dataset/RFUAV/DJIMINI3/DJI MINI3/VTSBW=10/pack2_0-1s.iq"),
     };
     for (const QString &cand : iqCands) {
       if (QFileInfo::exists(cand)) {

@@ -27,7 +27,7 @@ IQ files stay under `../IQ_dataset/RFUAV/`.
 5. Weights (`python tools\download_rfuav_weights.py`)
 
 ```bat
-cd /d c:\Users\admin\Desktop\X310\Spectrum
+cd /d c:\Users\admin\Desktop\X410\Spectrum
 python -m pip install -r requirements.txt
 python tools\download_rfuav_weights.py
 python tools\verify_rfuav5_classify.py
@@ -38,7 +38,7 @@ python tools\verify_rfuav5_classify.py
 Open **x64 Native Tools Command Prompt for VS**, then:
 
 ```bat
-cd /d c:\Users\admin\Desktop\X310\Spectrum
+cd /d c:\Users\admin\Desktop\X410\Spectrum
 set CMAKE_PREFIX_PATH=C:\Qt\5.15.2\msvc2019_64
 build_x410_console_win.bat
 ```
@@ -48,7 +48,7 @@ CMake uses `console/` with `X410_OFFLINE_SPECTRUM=1` (no UHD).
 ## Run
 
 ```bat
-cd /d c:\Users\admin\Desktop\X310\Spectrum
+cd /d c:\Users\admin\Desktop\X410\Spectrum
 start_spectrum_console.bat
 ```
 
@@ -69,7 +69,7 @@ Expected 5-class labels: `DJIAVATA2`, `DJIFPVCOMBO`, `DJIMAVIC3PRO`, `DJIMINI3`,
 ## Headless smoke (no Qt)
 
 ```bat
-cd /d c:\Users\admin\Desktop\X310\Spectrum
+cd /d c:\Users\admin\Desktop\X410\Spectrum
 scripts\run_yolo_box_demo.bat
 ```
 
