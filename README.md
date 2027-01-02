@@ -57,7 +57,15 @@ build_x410_console_win.bat
 start_spectrum_console.bat
 ```
 
-Spectrum 标签：源选 **IQ file** → 选择 `pack*_0-1s.iq` → 勾选 Enable detection → Start waterfall。
+实时识别：
+
+```bat
+cd Spectrum
+python tools\download_rfuav_weights.py
+python -m spectrum_console
+```
+
+控制台默认 **Live SDR (X410)**。设好 Fc / Gain / Fs 后勾选 Enable detection，再点 Start waterfall。离线回放可改选 **IQ file**。
 
 更细的说明见 [`Spectrum/README.md`](Spectrum/README.md)。
 

@@ -66,7 +66,7 @@ QPixmap composeWaterfallWithAxes(const QPixmap &inner, const QJsonObject &meta)
   p.setPen(QPen(QColor(61, 54, 48), 1));
   p.drawRect(kWfLeftMargin - 1, kWfTopMargin - 1, w, h);
 
-  const double fsHz = meta.value(QStringLiteral("fs_hz")).toDouble(100e6);
+  const double fsHz = meta.value(QStringLiteral("fs_hz")).toDouble(24.576e6);
   const double centerHz = meta.value(QStringLiteral("center_freq_hz")).toDouble(2400e6);
   const int frameIdx = meta.value(QStringLiteral("frame_idx")).toInt(0);
   const int totalFrames = meta.value(QStringLiteral("total_frames")).toInt(0);
@@ -249,7 +249,7 @@ MainWindow::MainWindow(QWidget *parent)
 {
     setWindowTitle("USRP X410 Console (Qt/C++)");
 #ifdef X410_OFFLINE_SPECTRUM
-    setWindowTitle("X410 Spectrum Console — Windows offline (IQ file)");
+    setWindowTitle("X410 Spectrum Console — Live SDR / IQ file");
 #endif
     resize(1200, 780);
     setupUi();
@@ -275,9 +275,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_shellProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &MainWindow::onShellToolFinished);
 #ifdef X410_OFFLINE_SPECTRUM
-    appendLog("Windows offline Spectrum console (MSVC/Qt5). Live SDR / UHD disabled.\n");
+    appendLog("Windows Spectrum console (MSVC/Qt5). Live SDR uses UHD + Python bridge.\n");
     appendLog("Weights: Spectrum/weights/weight/exp1/ResNet50.pth (5-class HF, not YunZhuo).\n");
-    appendLog("Flow: Spectrum tab → pick pack*_0-1s.iq → Enable detection → Start waterfall.\n");
+    appendLog("Flow: Spectrum tab → Live SDR (X410) or IQ file → Enable detection → Start waterfall.\n");
     m_tabs->setCurrentIndex(3); // Spectrum
 #else
     appendLog("UI shell ready (C++ UHD device tools).\n");
@@ -452,13 +452,8 @@ QWidget* MainWindow::makeSpectrumTab(){
   srcRow->addWidget(new QLabel("Source:", this));
   m_wfSourceFile=new QRadioButton("IQ file", this);
   m_wfSourceLive=new QRadioButton("Live SDR (X410)", this);
-#ifdef X410_OFFLINE_SPECTRUM
-  m_wfSourceFile->setChecked(true);
-  m_wfSourceLive->setEnabled(false);
-  m_wfSourceLive->setToolTip("Disabled in Windows offline Spectrum build (no UHD)");
-#else
   m_wfSourceLive->setChecked(true);
-#endif
+  m_wfSourceLive->setToolTip("Live X410 capture via UHD, then YOLO + ResNet classification");
   srcRow->addWidget(m_wfSourceFile);
   srcRow->addWidget(m_wfSourceLive);
   srcRow->addStretch();
@@ -516,7 +511,7 @@ QWidget* MainWindow::makeSpectrumTab(){
   paramForm->addRow("RX gain (Live):", m_wfGainSpin);
   m_wfFsSpin=new QDoubleSpinBox(this);
   m_wfFsSpin->setRange(1e6, 300e6);
-  m_wfFsSpin->setValue(245.76e6);
+  m_wfFsSpin->setValue(24.576e6);
   m_wfFsSpin->setDecimals(0);
   m_wfFsSpin->setSuffix(" Hz");
   paramForm->addRow("Sample rate (Live):", m_wfFsSpin);
@@ -738,7 +733,7 @@ void MainWindow::onWaterfallStart(){
     params.boxEvery = 2;
     params.yoloBoxEvery = 10;
     params.domainIntervalSec = 1.00;
-    params.detectEverySec = 0.90;
+    params.detectEverySec = 0.50;
     params.identityMaxCrops = 3;
   }
   if (params.detect) {

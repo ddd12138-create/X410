@@ -41,49 +41,66 @@ class IQFileSource:
 
 
 class RingBufferSource:
-    """Append-only complex IQ ring buffer fed by UHD or other live sources."""
+    """Circular complex IQ buffer with monotonic sample indices for live capture."""
 
     def __init__(self, capacity_samples: int = 50_000_000):
-        self.capacity = capacity_samples
-        self._buf = np.zeros(capacity_samples, dtype=np.complex64)
-        self._size = 0
+        self.capacity = max(1, int(capacity_samples))
+        self._buf = np.zeros(self.capacity, dtype=np.complex64)
+        self._total = 0
         self._lock = Lock()
 
     def append(self, chunk: np.ndarray):
         chunk = np.asarray(chunk, dtype=np.complex64).ravel()
-        if chunk.size == 0:
+        n = int(chunk.size)
+        if n <= 0:
             return
         with self._lock:
-            n = chunk.size
             if n >= self.capacity:
                 self._buf[:] = chunk[-self.capacity :]
-                self._size = self.capacity
+                self._total += n
                 return
-            if self._size + n > self.capacity:
-                drop = self._size + n - self.capacity
-                self._buf[: self._size - drop] = self._buf[drop : self._size]
-                self._size -= drop
-            self._buf[self._size : self._size + n] = chunk
-            self._size += n
+            start = self._total % self.capacity
+            first = min(n, self.capacity - start)
+            self._buf[start : start + first] = chunk[:first]
+            rest = n - first
+            if rest:
+                self._buf[:rest] = chunk[first:]
+            self._total += n
+
+    def _oldest_unlocked(self) -> int:
+        return max(0, self._total - min(self._total, self.capacity))
+
+    def _read_unlocked(self, start: int, count: int) -> np.ndarray:
+        if count <= 0:
+            return np.array([], dtype=np.complex64)
+        oldest = self._oldest_unlocked()
+        s0 = int(start)
+        s1 = s0 + int(count)
+        if s0 < oldest or s1 > self._total or s1 <= s0:
+            return np.array([], dtype=np.complex64)
+        i0 = s0 % self.capacity
+        i1 = i0 + (s1 - s0)
+        if i1 <= self.capacity:
+            return self._buf[i0:i1].copy()
+        return np.concatenate((self._buf[i0:], self._buf[: i1 - self.capacity]))
 
     def segment(self, start: int, count: int) -> np.ndarray:
         with self._lock:
-            end = min(start + count, self._size)
-            if start >= self._size:
-                return np.array([], dtype=np.complex64)
-            return self._buf[start:end].copy()
+            return self._read_unlocked(start, count)
 
     def contiguous_block(self, sample_start: int, sample_count: int) -> np.ndarray:
         with self._lock:
-            end = min(sample_start + sample_count, self._size)
-            if sample_start >= self._size:
-                return np.array([], dtype=np.complex64)
-            return self._buf[sample_start:end].copy()
+            return self._read_unlocked(sample_start, sample_count)
 
     @property
     def num_samples(self) -> int:
         with self._lock:
-            return self._size
+            return self._total
+
+    @property
+    def oldest_sample(self) -> int:
+        with self._lock:
+            return self._oldest_unlocked()
 
 
 class StreamingWaterfall:
@@ -238,7 +255,41 @@ class StreamingWaterfall:
         )
         return bgr, (spec.copy() if copy_spec else spec)
 
+    def _sync_live_cursor(self):
+        """Keep the live cursor inside the ring and near the newest IQ.
+
+        Display consumes far fewer samples than X410 capture, so a sequential
+        cursor falls behind, the ring wraps, and an unaligned skip lands on
+        already-dropped samples (empty reads, frozen waterfall). Align to the
+        first FFT frame still in the ring, then drop backlog so each tick
+        paints the latest rows.
+        """
+        if not self._live:
+            return
+        fft = max(1, int(self.fft_size))
+        oldest = int(getattr(self._ring, "oldest_sample", 0) or 0)
+        total = int(self._ring.num_samples)
+        min_sf = (oldest + fft - 1) // fft
+        max_sf = total // fft
+        if max_sf <= min_sf:
+            if self._small_cursor < min_sf:
+                self._small_cursor = min_sf
+            return
+        latest_start = max(min_sf, max_sf - max(1, int(self.scroll)))
+        jumped = False
+        if self._small_cursor < min_sf:
+            self._small_cursor = min_sf
+            jumped = True
+        # Allow one display step of lag; anything older is dropped.
+        if latest_start - self._small_cursor > max(1, int(self.scroll)):
+            self._small_cursor = latest_start
+            jumped = True
+        if jumped:
+            with self._cache_lock:
+                self._fft_cache.clear()
+
     def _advance_rows(self, count: int) -> int:
+        self._sync_live_cursor()
         rows = self._fft_rows_batch(self._small_cursor, count)
         advanced = 0
         for row in rows:

@@ -1,9 +1,8 @@
-"""Right-side hero + thumbnail strip for drone_capture CAPTURE payloads."""
+"""Hero + thumbnail strip for drone_capture CAPTURE payloads."""
 
 from __future__ import annotations
 
 import base64
-from typing import Optional
 
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QPixmap
@@ -16,6 +15,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from .fit_image_label import FitImageLabel
+
 
 class _ThumbButton(QLabel):
     clicked = pyqtSignal(int)
@@ -26,7 +27,7 @@ class _ThumbButton(QLabel):
         self.setFixedSize(168, 96)
         self.setAlignment(Qt.AlignCenter)
         self.setStyleSheet(
-            "background:#0e1116;border:1px solid #333;border-radius:2px;"
+            "background:#0d1117;border:1px solid #30363d;border-radius:2px;"
         )
         self.setCursor(Qt.PointingHandCursor)
 
@@ -49,15 +50,13 @@ class DroneCapturePanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
 
-        self._hero = QLabel("Start waterfall — capture demo updates ~every 0.5s")
-        self._hero.setMinimumHeight(400)
-        self._hero.setAlignment(Qt.AlignCenter)
-        self._hero.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self._hero.setStyleSheet("background:#0a0c10;border:1px solid #333;")
-        self._hero.setScaledContents(False)
+        self._hero = FitImageLabel("Start waterfall — capture demo updates ~every 0.5s")
+        self._hero.setMinimumHeight(140)
+        self._hero.setMaximumHeight(220)
+        self._hero.setStyleSheet("background:#0d1117;border:1px solid #30363d;color:#888;")
 
         self._info = QLabel("Model: —")
-        self._info.setStyleSheet("color:#9ad1ff;font-size:12px;padding:4px 0;")
+        self._info.setStyleSheet("color:#1b5e20;font-size:12px;padding:4px 0;")
         self._info.setWordWrap(True)
 
         self._strip = QWidget()
@@ -76,12 +75,12 @@ class DroneCapturePanel(QWidget):
         lay.addWidget(self._hero, 1)
         lay.addWidget(self._info)
         lay.addWidget(scroll)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
 
     def clear_gallery(self) -> None:
         self._items.clear()
         self._hero_index = -1
-        self._hero.setText("Waiting for detections…")
-        self._hero.setPixmap(QPixmap())
+        self._hero.clear_image("Waiting for detections…")
         self._info.setText("Model: —")
         self._rebuild_strip()
 
@@ -128,6 +127,10 @@ class DroneCapturePanel(QWidget):
         elif hero_refresh and self._hero_index >= 0:
             self._items[self._hero_index] = item
             self._rebuild_strip()
+        elif self._hero_index < 0:
+            self._hero_index = 0
+            self._items = [item]
+            self._rebuild_strip()
 
         self._show_hero(item)
 
@@ -142,10 +145,7 @@ class DroneCapturePanel(QWidget):
         self._info.setText(" · ".join(parts))
 
     def _show_hero(self, item: dict) -> None:
-        scaled = item["pix"].scaled(
-            self._hero.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
-        )
-        self._hero.setPixmap(scaled)
+        self._hero.set_image(item["pix"])
         iq_t0 = item.get("iq_t0")
         iq_t1 = item.get("iq_t1")
         iq_s = ""
@@ -163,11 +163,6 @@ class DroneCapturePanel(QWidget):
             f"{iq_s}{ms}{sid}{boxes}"
         )
 
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        if self._hero_index >= 0 and self._hero_index < len(self._items):
-            self._show_hero(self._items[self._hero_index])
-
     def _rebuild_strip(self) -> None:
         while self._strip_l.count() > 0:
             w = self._strip_l.takeAt(0).widget()
@@ -181,7 +176,7 @@ class DroneCapturePanel(QWidget):
             btn.setPixmap(tp)
             if i == self._hero_index:
                 btn.setStyleSheet(
-                    "background:#0e1116;border:2px solid #9ad1ff;border-radius:2px;"
+                    "background:#0d1117;border:2px solid #2e7d32;border-radius:2px;"
                 )
             btn.clicked.connect(self._on_thumb)
             self._strip_l.addWidget(btn)

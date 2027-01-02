@@ -73,10 +73,17 @@ class RecogResult:
     reject_count: int = 0
 
 
-def read_iq_window(iq_path: str, sample_start: int, sample_count: int) -> np.ndarray:
-    """Read complex64 IQ from float32 interleaved file via memmap."""
+def _is_live_iq_source(iq_src) -> bool:
+    return hasattr(iq_src, "contiguous_block") and hasattr(iq_src, "num_samples")
+
+
+def read_iq_window(iq_path, sample_start: int, sample_count: int) -> np.ndarray:
+    """Read complex64 IQ from a file path or a live RingBufferSource."""
     if sample_count <= 0:
         return np.array([], dtype=np.complex64)
+    if _is_live_iq_source(iq_path):
+        block = iq_path.contiguous_block(int(sample_start), int(sample_count))
+        return np.asarray(block, dtype=np.complex64).ravel()
     raw = np.memmap(iq_path, dtype=np.float32, mode="r")
     n_complex = len(raw) // 2
     s0 = max(0, int(sample_start))
@@ -88,7 +95,9 @@ def read_iq_window(iq_path: str, sample_start: int, sample_count: int) -> np.nda
     return (chunk[::2] + 1j * chunk[1::2]).astype(np.complex64)
 
 
-def iq_file_num_samples(iq_path: str) -> int:
+def iq_file_num_samples(iq_path) -> int:
+    if _is_live_iq_source(iq_path):
+        return int(iq_path.num_samples)
     raw = np.memmap(iq_path, dtype=np.float32, mode="r")
     return len(raw) // 2
 
@@ -350,9 +359,10 @@ def map_live_bbox_to_recog(
 ) -> Optional[tuple[float, float, float, float]]:
     """Map a display-coordinate track box onto recognition snapshot pixels.
 
-    Returns None when time windows do not overlap meaningfully, or when the
-    projected box is too small to be a reliable crop (caller should use
-    snapshot energy proposals instead of a giant center fallback).
+    Returns None when time windows do not overlap meaningfully. When the
+    rolling live window is only a few milliseconds, a real hop projects to a
+    needle on the ~0.1 s Identity snapshot; keep the mapped frequency band and
+    widen time to a usable crop instead of dropping the track.
     """
     if live_t1 <= live_t0 or iq_t1 <= iq_t0 or live_w <= 1 or live_h <= 1:
         return None
@@ -377,9 +387,18 @@ def map_live_bbox_to_recog(
     rx2 = max(rx1 + 2.0, min(float(recog_w), rx2))
     ry1 = max(0.0, min(float(recog_h - 1), ry1))
     ry2 = max(ry1 + 2.0, min(float(recog_h), ry2))
-    # Reject tiny projections (common when live span << IQ snap duration).
-    min_w = max(12.0, 0.04 * recog_w)
-    if (rx2 - rx1) < min_w or (ry2 - ry1) < 10:
+    # Live rolling span is history*fft/fs (~4 ms at 24.576 Msps / 384), while
+    # Identity snapshots ~0.1 s. Time projection is then a few pixels, even for
+    # a full-width live box (25.6 px vs min 25.6, and float undershoot). Keep
+    # the live frequency band and widen time so the track can bind.
+    min_w = max(12.0, MIN_CROP_WIDTH_FRAC * float(recog_w))
+    if (rx2 - rx1) + 1e-6 < min_w:
+        cx = 0.5 * (rx1 + rx2)
+        half = 0.5 * min_w
+        rx1 = max(0.0, cx - half)
+        rx2 = min(float(recog_w), rx1 + min_w)
+        rx1 = max(0.0, rx2 - min_w)
+    if (ry2 - ry1) < 10:
         return None
     return (rx1, ry1, rx2, ry2)
 
@@ -872,6 +891,7 @@ class RecognitionWorker:
             used_energy = False
 
             ordered_hints = _order_track_hints_for_identity(track_hints, live_w, live_h)
+            used_energy_idx: set[int] = set()
 
             for hint in ordered_hints:
                 bbox = hint.get("bbox")
@@ -885,6 +905,10 @@ class RecognitionWorker:
                     continue
                 map_ok += 1
                 xyxy, tightened = _tighten_crop_bbox(mapped, w, h, energy_boxes)
+                xyxy, snapped = _prefer_energy_for_track_crop(
+                    xyxy, energy_boxes, used_energy_idx, w, h
+                )
+                tightened = bool(tightened or snapped)
                 if _is_forbidden_center_box(xyxy, w, h):
                     map_fail += 1
                     continue
@@ -1197,6 +1221,47 @@ def _refine_wide_box_by_energy(
     if nx2 - nx1 < 12:
         return None
     return (nx1, y1, nx2, y2)
+
+
+def _freq_iou_1d(a, b) -> float:
+    ay1, ay2 = float(a[1]), float(a[3])
+    by1, by2 = float(b[1]), float(b[3])
+    inter = max(0.0, min(ay2, by2) - max(ay1, by1))
+    union = max(ay2 - ay1, 1e-6) + max(by2 - by1, 1e-6) - inter
+    return inter / union if union > 0.0 else 0.0
+
+
+def _prefer_energy_for_track_crop(track_xyxy, energy_boxes, used_idx, w: int, h: int):
+    """Snap a mapped live-track crop onto the snapshot energy hop at the same frequency.
+
+    Live track boxes are often taller than the hop on the 0.1 s snapshot, so the
+    mapped crop measures ~5 dB and fails the identity SNR gate even when a tight
+    energy proposal is sitting on the same band.
+    """
+    best = None
+    best_score = 0.0
+    best_i = -1
+    tcy = 0.5 * (float(track_xyxy[1]) + float(track_xyxy[3]))
+    for i, raw in enumerate(energy_boxes or []):
+        if i in used_idx:
+            continue
+        eb = _as_xyxy(raw)
+        if eb is None:
+            continue
+        iou = _freq_iou_1d(track_xyxy, eb)
+        ecy = 0.5 * (eb[1] + eb[3])
+        inside = (float(track_xyxy[1]) <= ecy <= float(track_xyxy[3])) or (
+            eb[1] <= tcy <= eb[3]
+        )
+        score = iou + (0.25 if inside else 0.0)
+        if score > best_score:
+            best_score = score
+            best = eb
+            best_i = i
+    if best is None or best_score < 0.20:
+        return track_xyxy, False
+    used_idx.add(best_i)
+    return _enforce_crop_caps(best, w, h), True
 
 
 def _tighten_crop_bbox(

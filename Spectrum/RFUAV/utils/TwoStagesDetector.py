@@ -327,7 +327,10 @@ def _freq_band_from_recent(recent, percentile=88):
         half = min_freq_bins // 2
         f_lo = max(0, center - half)
         f_hi = min(freq_bins - 1, f_lo + min_freq_bins - 1)
-    return f_lo, f_hi
+    clipped = _clip_band_to_guard(f_lo, f_hi, freq_bins)
+    if clipped is None:
+        return None
+    return clipped
 
 
 def detect_live_signal_bbox(
@@ -349,6 +352,7 @@ def detect_live_signal_bbox(
         log_spec = np.log10(np.maximum(np.asarray(spectrogram_data).T, 1e-12))
     else:
         log_spec = np.asarray(log_spec)
+    log_spec = _mask_spectrum_guard(log_spec)
     freq_bins, time_bins = log_spec.shape
     h, w = img_shape[:2]
     if time_bins < 8 or freq_bins < 8:
@@ -374,6 +378,10 @@ def detect_live_signal_bbox(
             half = min_freq_bins // 2
             f_lo = max(0, center - half)
             f_hi = min(freq_bins - 1, f_lo + min_freq_bins - 1)
+        clipped = _clip_band_to_guard(f_lo, f_hi, freq_bins)
+        if clipped is None:
+            return None
+        f_lo, f_hi = clipped
 
         band = log_spec[f_lo : f_hi + 1, :]
         col_max = band.max(axis=0)
@@ -501,7 +509,7 @@ def detect_live_signal_bbox(
         return None
     if box_w / max(box_h, 1) < 0.20:
         return None
-    return x1, y1, x2, y2
+    return _clamp_box_out_of_guard((x1, y1, x2, y2), h, freq_bins)
 
 
 def _merge_runs(runs, gap):
@@ -816,6 +824,60 @@ def _bbox_for_band(log_spec, f_lo, f_hi, t_lo, t_hi, freq_bins, time_bins, h, w,
     return (x1, y1, x2, y2), score
 
 
+def _mask_spectrum_guard(log_spec):
+    """Floor DC/Nyquist guard rows so energy proposals cannot latch onto leakage.
+
+    bbox_signal_db already ignores these bins, but a proposal box is taller than
+    the 2% guard. After the box grows past the guard, the leftover interior still
+    scores above the birth gate and a bottom/top strip becomes a track.
+    """
+    from graphic.RawDataProcessor import spectrum_guard_bins
+
+    log_spec = np.array(log_spec, copy=True)
+    if log_spec.ndim != 2:
+        return log_spec
+    freq_bins = int(log_spec.shape[0])
+    guard = int(spectrum_guard_bins(freq_bins))
+    if guard <= 0 or freq_bins <= 2 * guard + 4:
+        return log_spec
+    interior = log_spec[guard : freq_bins - guard]
+    fill = float(np.percentile(interior[::2, ::3], 30))
+    log_spec[:guard, :] = fill
+    log_spec[-guard:, :] = fill
+    return log_spec
+
+
+def _clip_band_to_guard(f_lo, f_hi, freq_bins):
+    """Keep a frequency band inside the DC/Nyquist guard."""
+    from graphic.RawDataProcessor import spectrum_guard_bins
+
+    guard = int(spectrum_guard_bins(freq_bins))
+    lo = max(int(f_lo), guard)
+    hi = min(int(f_hi), int(freq_bins) - 1 - guard)
+    if hi < lo:
+        return None
+    return lo, hi
+
+
+def _clamp_box_out_of_guard(box, img_h, freq_bins):
+    """Stop padded boxes from growing back onto the DC/Nyquist image edges."""
+    if box is None:
+        return None
+    from graphic.RawDataProcessor import spectrum_guard_bins
+
+    x1, y1, x2, y2 = [int(v) for v in box]
+    guard = int(spectrum_guard_bins(freq_bins))
+    edge = max(2, int(round(float(img_h) * float(guard) / max(float(freq_bins), 1.0))))
+    y1 = max(y1, edge)
+    y2 = min(y2, int(img_h) - edge)
+    if y2 - y1 < 4 or x2 - x1 < 6:
+        return None
+    cy = 0.5 * (y1 + y2)
+    if cy <= edge or cy >= float(img_h) - edge:
+        return None
+    return x1, y1, x2, y2
+
+
 def detect_signal_frame_bboxes(
     spectrogram_data,
     img_shape,
@@ -841,6 +903,7 @@ def detect_signal_frame_bboxes(
         log_spec = np.asarray(log_spec)
     if log_spec.ndim != 2:
         return []
+    log_spec = _mask_spectrum_guard(log_spec)
     freq_bins, time_bins = log_spec.shape
     h, w = img_shape[:2]
 
@@ -893,6 +956,7 @@ def detect_signal_frame_bboxes(
             continue
         col_thr = _col_threshold_for_band(col_max, percentile=percentile)
 
+        primary = None
         if burst_mode:
             time_runs = _active_time_runs(
                 col_max, col_thr, time_bins, t_merge, min_col_bins, t_offset=0,
@@ -915,12 +979,22 @@ def detect_signal_frame_bboxes(
             tail = col_max[t_start:]
             col_thr_tail = _col_threshold_for_band(tail, percentile=percentile)
             span = _signal_time_span(tail, col_thr_tail, tail.size, scroll_cols=scroll)
+            extra_runs = _active_time_runs(
+                tail, col_thr_tail, time_bins, t_merge, min_col_bins, t_offset=t_start,
+            )
+            # Keep the trailing packet, and also earlier hops in the same freq
+            # cluster. _signal_time_span alone drops a still-visible older burst.
+            time_runs = []
+            primary = None
             if span is not None:
-                time_runs = [(t_start + span[0], t_start + span[1])]
-            else:
-                time_runs = _active_time_runs(
-                    tail, col_thr_tail, time_bins, t_merge, min_col_bins, t_offset=t_start,
-                )
+                primary = (t_start + span[0], t_start + span[1])
+                time_runs.append(primary)
+            for run in extra_runs:
+                if primary is not None and not (run[1] < primary[0] or run[0] > primary[1]):
+                    continue
+                time_runs.append(run)
+            if not time_runs:
+                time_runs = list(extra_runs)
 
         full_col_max = col_max
         use_tight = bool(burst_mode or not full_span)
@@ -940,6 +1014,16 @@ def detect_signal_frame_bboxes(
                 row_max, full_col_max, min_snr_db=min_snr_db, tight=use_tight,
             )
             if result is not None:
+                box, _score = result
+                extra_run = (
+                    (not full_span)
+                    and primary is not None
+                    and (t_hi < primary[0] or t_lo > primary[1])
+                )
+                # Extra hops must stay compact. Wide leftover runs on the ROI
+                # mask score as detections and then coast as giant ghosts.
+                if extra_run and (box[2] - box[0]) > 0.40 * w:
+                    continue
                 scored.append(result)
 
     scored = _nms_boxes(scored, iou_thr=0.22 if burst_mode else 0.45)
@@ -1104,6 +1188,7 @@ def detect_official_tracked_bboxes(
         log_spec = np.log10(np.maximum(np.asarray(spectrogram_data).T, 1e-12))
     else:
         log_spec = np.asarray(log_spec)
+    log_spec = _mask_spectrum_guard(log_spec)
 
     h, w = img_shape[:2]
     snr_kw = dict(log_spec=log_spec, log_spec_freq_time=True)
@@ -1123,6 +1208,9 @@ def detect_official_tracked_bboxes(
             max_area_frac=max_area_frac,
             prefer_right=prefer_right,
         )
+        if capped is None:
+            return
+        capped = _clamp_box_out_of_guard(capped, h, int(log_spec.shape[0]))
         if capped is None:
             return
         if bbox_signal_db(spectrogram_data, capped, img_shape, **snr_kw) < min_snr_db:
@@ -1383,7 +1471,10 @@ class MultiBboxTracker:
         # without this it ends up tiled by several boxes.
         if inter_y / min_h >= 0.5:
             gap_x = max(a[0], b[0]) - min(a[2], b[2])
-            if gap_x <= 0.02 * float(img_w):
+            # 0.02*width (~19 px) was merging neighboring Live hops that only
+            # sat close after scroll. Keep touching fragments of one burst,
+            # but leave a visible gap between two hops unmerged.
+            if gap_x <= 0.004 * float(img_w):
                 return True
         return False
 

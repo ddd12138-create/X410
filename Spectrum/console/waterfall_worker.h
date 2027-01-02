@@ -30,17 +30,17 @@ struct WaterfallParams {
     int jpegQuality = 38;
     double snrMinDb = 3.5;
     // Live box track (bridge three_track defaults)
-    QString boxSource = QStringLiteral("hybrid");
+    QString boxSource = QStringLiteral("energy");
     int boxEvery = 2;
     int yoloBoxEvery = 10;
     double domainIntervalSec = 1.0;
     int domainMaxRows = 768;
-    double detectEverySec = 0.90;
+    double detectEverySec = 0.50;
     int identityMaxCrops = 3;
     int identityMaxRows = 8192;
     double centerFreqHz = 2.44e9;
     double rxGainDb = 30.0;
-    double sampleRateHz = 100e6;
+    double sampleRateHz = 24.576e6;
 };
 
 class WaterfallWorker : public QObject {

@@ -24,6 +24,7 @@ from .paths import (
 class WaterfallParams:
     iq_path: str = ""
     mode: str = "single"  # single | two_stage (live both = energy+ResNet)
+    source: str = "file"  # file | live
     detect: bool = True
     loop: bool = True
     fps: float = 11.0
@@ -40,7 +41,17 @@ class WaterfallParams:
     workers: int = 4
     device: str = "cpu"
     max_frames: int = 0
-    recog_mode: str = "drone_capture"  # drone_capture | aligned_two_stage | three_track
+    recog_mode: str = "three_track"  # drone_capture | aligned_two_stage | three_track
+    box_source: str = "energy"  # energy | yolo | hybrid
+    dev_args: str = (
+        "type=x4xx,mgmt_addr=192.168.50.2,"
+        "addr=192.168.10.2,second_addr=192.168.11.2,"
+        "third_addr=192.168.12.2,fourth_addr=192.168.13.2"
+    )
+    center_freq_hz: float = 2.44e9
+    rx_gain_db: float = 30.0
+    sample_rate_hz: float = 24.576e6
+    clock_ref: str = ""
 
 
 def _apply_waterfall_column(img: QImage, scroll_px: int, col_w: int, bgr: bytes) -> Optional[QImage]:
@@ -108,10 +119,11 @@ class BridgeWorker(QObject):
             self.finished.emit(False)
             return
 
+        source = (params.source or "file").strip().lower()
         args = [
             "-u",
             str(BRIDGE_PY),
-            "--source", "file",
+            "--source", source,
             "--mode", params.mode,
             "--display-mode", "rolling",
             "--scroll-profile", "smooth",
@@ -156,24 +168,36 @@ class BridgeWorker(QObject):
                 "--tail-fraction", "0.55",
                 "--roi-right-frac", "0.75",
                 "--box-max-width-frac", "0.85",
-                "--box-source", "hybrid",
+                "--box-source", params.box_source or "energy",
                 "--box-every", "2",
                 "--yolo-box-every", "10",
                 "--yolo-box-interval-sec", "1.0",
                 "--domain-max-rows", "768",
                 "--identity-label-ttl", "3",
-                "--coast-snr", "3.0",
+                "--coast-snr", "6.5",
                 "--identity-max-crops", "3",
                 "--identity-max-rows", "8192",
                 "--project-boxes",
             ])
+            if (params.box_source or "energy") == "energy":
+                args.extend(["--smooth-display", "--no-yolo-refine"])
             if params.recog_mode == "three_track":
-                args.extend(["--detect-every-sec", "0.90"])
-        if params.iq_path.strip():
+                args.extend(["--detect-every-sec", "0.50"])
+        if source == "live":
+            args.extend([
+                "--dev-args", params.dev_args.strip(),
+                "--fc", str(params.center_freq_hz),
+                "--gain", str(params.rx_gain_db),
+                "--fs", str(params.sample_rate_hz),
+                "--require-uhd",
+            ])
+            if params.clock_ref.strip():
+                args.extend(["--ref", params.clock_ref.strip()])
+        elif params.iq_path.strip():
             args.extend(["--iq", params.iq_path.strip()])
         if params.detect:
             args.append("--detect")
-        if params.loop:
+        if params.loop and source != "live":
             args.append("--loop")
         if params.max_frames > 0:
             args.extend(["--max-frames", str(params.max_frames)])

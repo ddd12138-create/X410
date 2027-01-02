@@ -937,6 +937,19 @@ def _ensure_min_display_bbox(bbox, shape, min_w_frac=0.12, min_h_frac=0.10):
     return (nx1, ny1, nx2, ny2)
 
 
+def _display_track_bbox(bbox, shape):
+    """Map a raw Box-track rectangle onto the same live overlay size."""
+    if bbox is None or len(bbox) < 4 or shape is None:
+        return [int(v) for v in (bbox or [])]
+    grown = _ensure_min_display_bbox(
+        _expand_display_bbox(bbox, shape),
+        shape,
+        min_w_frac=0.10,
+        min_h_frac=0.08,
+    )
+    return [int(v) for v in grown]
+
+
 def _live_visible_boxes(raw_boxes, shape):
     """Expand domain/energy proposals to live-readable pixel size before tracking."""
     if not raw_boxes:
@@ -983,7 +996,7 @@ def _merge_freq_overlapping(boxes, shape, min_iou_y=0.55):
 
 
 def _time_extent_from_band(log_spec, f_lo, f_hi, time_bins, max_cols, seed_cols=None,
-                           floor=None):
+                           floor=None, allow_weak_bridge=True, thr_frac=0.45):
     """Contiguous column range of the energy in one frequency band.
 
     Grows outward from a peak column while it stays above threshold, so the result
@@ -1007,28 +1020,146 @@ def _time_extent_from_band(log_spec, f_lo, f_hi, time_bins, max_cols, seed_cols=
     # Half-power style contour between the noise floor and the peak. A fixed offset
     # from the peak stopped at every 1-2 dB dip inside a continuous band, because the
     # peak column is itself an outlier, so boxes covered a fraction of their signal.
-    thr = floor + 0.45 * (float(col[peak]) - floor)
+    thr = floor + float(thr_frac) * (float(col[peak]) - floor)
     gap_tol = 2
+    # Thin CW/hop lines often continue through a weaker stretch that sits below
+    # the half-power contour but still above the noise floor. Fat hop boxes keep
+    # the short gap so two bursts are not glued into one rectangle.
+    # Skirt grow can lift a long hop line from ~10 bins to the high teens.
+    # Keep the Round 5 weak-gap bridge for those still-thin bands.
+    thin_band = bool(allow_weak_bridge) and (int(f_hi) - int(f_lo) + 1) <= 22
+    weak_tol = 36
+    weak_thr = float(floor) + 0.25
+
+    def _next_hit(start, step):
+        # Original fit looked gap_tol+1 columns ahead. Keep that for fat hops.
+        limit = weak_tol if thin_band else (gap_tol + 1)
+        for k in range(1, limit + 1):
+            j = start + step * k
+            if j < 0 or j >= time_bins:
+                return None
+            if col[j] >= thr:
+                if k - 1 <= gap_tol:
+                    return j
+                gap = col[min(start, j) + 1 : max(start, j)]
+                if gap.size and float(np.median(gap)) >= weak_thr:
+                    return j
+                return None
+        return None
+
     lo = hi = peak
-    while lo > 0:
-        nxt = max(0, lo - 1 - gap_tol)
-        if not (col[nxt:lo] >= thr).any():
+    while True:
+        nxt = _next_hit(lo, -1)
+        if nxt is None:
             break
-        lo -= 1
+        lo = int(nxt)
         while lo > 0 and col[lo - 1] >= thr:
             lo -= 1
-    while hi < time_bins - 1:
-        nxt = min(time_bins, hi + 2 + gap_tol)
-        if not (col[hi + 1 : nxt] >= thr).any():
+    while True:
+        nxt = _next_hit(hi, 1)
+        if nxt is None:
             break
-        hi += 1
+        hi = int(nxt)
         while hi < time_bins - 1 and col[hi + 1] >= thr:
             hi += 1
+    # Max-over-frequency can keep the valley between two Live hops above the
+    # half-power contour, so one track grows across both. On a tall band, split
+    # only when the median profile shows a deep gap, and keep the run under the
+    # current track. Thin long lines stay intact.
+    seed_w = 0
+    if seed_cols is not None:
+        seed_w = abs(int(seed_cols[1]) - int(seed_cols[0]))
+    if (
+        seed_cols is not None
+        and seed_w >= 36
+        and (int(f_hi) - int(f_lo) + 1) > 22
+        and int(hi) - int(lo) + 1 >= 48
+    ):
+        med = np.median(log_spec[f_lo : f_hi + 1, lo : hi + 1], axis=0)
+        peak_m = float(np.max(med)) if med.size else 0.0
+        split_thr = float(floor) + 0.45 * (peak_m - float(floor))
+        runs = []
+        j = 0
+        n_med = int(med.size)
+        while j < n_med:
+            if float(med[j]) >= split_thr:
+                a = j
+                while j < n_med and float(med[j]) >= split_thr:
+                    j += 1
+                if j - a >= 6:
+                    runs.append((a, j - 1))
+            else:
+                j += 1
+        if len(runs) >= 2:
+            deep = False
+            for i in range(len(runs) - 1):
+                gap = med[runs[i][1] + 1 : runs[i + 1][0]]
+                if gap.size >= 6 and float(np.median(gap)) < weak_thr:
+                    deep = True
+                    break
+            if deep:
+                sc = 0.5 * (float(seed_cols[0]) + float(seed_cols[1])) - float(lo)
+                pick = min(runs, key=lambda r: abs(0.5 * (r[0] + r[1]) - sc))
+                old_lo = int(lo)
+                lo = old_lo + int(pick[0])
+                hi = old_lo + int(pick[1])
     if hi - lo + 1 > max_cols:
         half = max_cols // 2
         lo = max(0, peak - half)
         hi = min(time_bins - 1, lo + max_cols - 1)
         lo = max(0, hi - max_cols + 1)
+    return lo, hi
+
+
+def _freq_extent_from_time(log_spec, t_lo, t_hi, freq_bins, seed_rows=None, floor=None):
+    """Contiguous frequency-row range of the energy inside a time span.
+
+    Time fitting alone left the original proposal height in place, so a hop that
+    later occupied only part of that band stayed inside a tall rectangle.
+    """
+    import numpy as np
+
+    t_lo = max(0, min(log_spec.shape[1] - 1, int(t_lo)))
+    t_hi = max(t_lo, min(log_spec.shape[1] - 1, int(t_hi)))
+    sub = log_spec[:, t_lo : t_hi + 1]
+    # Score frequency on a short window around the hottest column in this track.
+    # Median over a still-wide track pulls hop rows down to the noise floor, so
+    # the band never shrinks and the later time fit keeps a near-full-width box.
+    # A short window also stops one hot pixel from holding a row after the hop left.
+    if seed_rows is not None:
+        s_lo, s_hi = seed_rows
+        s_lo = max(0, min(freq_bins - 1, int(s_lo)))
+        s_hi = max(s_lo, min(freq_bins - 1, int(s_hi)))
+        peak_t = int(np.argmax(sub[s_lo : s_hi + 1, :].max(axis=0)))
+    else:
+        s_lo, s_hi = 0, freq_bins - 1
+        peak_t = int(np.argmax(sub.max(axis=0)))
+    half = max(1, min(6, sub.shape[1] // 8))
+    a = max(0, peak_t - half)
+    b = min(sub.shape[1], peak_t + half + 1)
+    row = np.median(sub[:, a:b], axis=1)
+    if seed_rows is not None:
+        peak = s_lo + int(np.argmax(row[s_lo : s_hi + 1]))
+    else:
+        peak = int(np.argmax(row))
+    if floor is None:
+        floor = float(np.percentile(log_spec, 40))
+    thr = floor + 0.45 * (float(row[peak]) - floor)
+    lo = hi = peak
+    while lo > 0 and row[lo - 1] >= thr:
+        lo -= 1
+    while hi < freq_bins - 1 and row[hi + 1] >= thr:
+        hi += 1
+    # Half-power stops at the hop core. Live snaps showed the dark skirt
+    # continuing past the box edge, so keep growing while the neighboring
+    # row is still above a lower skirt contour, without letting the box
+    # grow back into a tall leftover band.
+    skirt_thr = floor + 0.28 * (float(row[peak]) - floor)
+    max_rows = max(8, int(0.32 * freq_bins))
+    while lo > 0 and (hi - lo + 1) < max_rows and row[lo - 1] >= skirt_thr:
+        lo -= 1
+    while hi < freq_bins - 1 and (hi - lo + 1) < max_rows and row[hi + 1] >= skirt_thr:
+        hi += 1
     return lo, hi
 
 
@@ -1095,6 +1226,73 @@ def _fit_tracks_to_live_energy(multi_tracker, log_spec, shape, max_width_frac=0.
             continue
         bbox[0] = x1
         bbox[2] = x2
+        # Frequency was never refit, so a box kept the first proposal height even
+        # after the visible hop shrank to a thinner band.
+        t_lo = int(max(0, min(time_bins - 1, round(float(bbox[0]) / max(w, 1) * time_bins))))
+        t_hi = int(max(t_lo, min(time_bins - 1, round(float(bbox[2]) / max(w, 1) * time_bins))))
+        sf_lo, sf_hi = _band_rows_for_bbox(bbox, shape, freq_bins)
+        rf_lo, rf_hi = _freq_extent_from_time(
+            log_spec, t_lo, t_hi, freq_bins, seed_rows=(sf_lo, sf_hi), floor=floor
+        )
+        pad_y = max(4.0, 0.012 * h)
+        y1 = max(0.0, h - (rf_hi + 1) / float(freq_bins) * h - pad_y)
+        y2 = min(float(h), h - rf_lo / float(freq_bins) * h + pad_y)
+        if y2 - y1 >= 2.0 and min(y2, float(bbox[3])) - max(y1, float(bbox[1])) > 0.0:
+            bbox[1] = y1
+            bbox[3] = y2
+            f_lo, f_hi = _band_rows_for_bbox(bbox, shape, freq_bins)
+            s_lo = int(float(bbox[0]) / max(w, 1) * time_bins)
+            s_hi = int(float(bbox[2]) / max(w, 1) * time_bins)
+            lo, hi = _time_extent_from_band(
+                log_spec, f_lo, f_hi, time_bins, max_cols, seed_cols=(s_lo, s_hi), floor=floor
+            )
+            x1 = max(0.0, lo / float(time_bins) * w - pad)
+            x2 = min(float(w), (hi + 1) / float(time_bins) * w + pad)
+            if x2 - x1 >= 2.0 and min(x2, float(bbox[2])) - max(x1, float(bbox[0])) > 0.0:
+                bbox[0] = x1
+                bbox[2] = x2
+        # Leftover Live wide tracks were thin bands around 6.7 dB. Keep strong
+        # long lines intact, but refit a wide low-SNR box without the weak-gap
+        # bridge so noise columns cannot hold it near the 0.85 cap.
+        wfrac = (float(bbox[2]) - float(bbox[0])) / max(float(w), 1.0)
+        if wfrac > 0.40:
+            from graphic.RawDataProcessor import bbox_snr_db
+
+            try:
+                snr = float(
+                    bbox_snr_db(
+                        None,
+                        tuple(int(round(v)) for v in bbox),
+                        shape,
+                        log_spec=log_spec,
+                        log_spec_freq_time=True,
+                    )
+                )
+            except Exception:
+                snr = 99.0
+            f_lo, f_hi = _band_rows_for_bbox(bbox, shape, freq_bins)
+            thin_wide = (int(f_hi) - int(f_lo) + 1) <= 22
+            # Offline long lines sit near 16 dB and still need the weak-gap
+            # bridge. Live 0.45-wide thin boxes in this set measured 8-12 dB.
+            if snr < 8.0 or (thin_wide and snr < 12.0):
+                s_lo = int(float(bbox[0]) / max(w, 1) * time_bins)
+                s_hi = int(float(bbox[2]) / max(w, 1) * time_bins)
+                lo, hi = _time_extent_from_band(
+                    log_spec,
+                    f_lo,
+                    f_hi,
+                    time_bins,
+                    max_cols,
+                    seed_cols=(s_lo, s_hi),
+                    floor=floor,
+                    allow_weak_bridge=False,
+                    thr_frac=0.65,
+                )
+                x1 = max(0.0, lo / float(time_bins) * w - pad)
+                x2 = min(float(w), (hi + 1) / float(time_bins) * w + pad)
+                if x2 - x1 >= 2.0 and min(x2, float(bbox[2])) - max(x1, float(bbox[0])) > 0.0:
+                    bbox[0] = x1
+                    bbox[2] = x2
         n += 1
     return n
 
@@ -1429,6 +1627,34 @@ def _snr_prune_tracks(multi_tracker, log_spec, frame_shape, min_snr_db, coast_sn
     return dropped
 
 
+def _drop_guard_edge_tracks(multi_tracker, log_spec, shape):
+    """Kill tracks whose centre sits in the DC/Nyquist guard band."""
+    import numpy as np
+
+    tracks = getattr(multi_tracker, "_tracks", None)
+    if not tracks or log_spec is None:
+        return 0
+    from graphic.RawDataProcessor import spectrum_guard_bins
+
+    freq_bins = int(np.asarray(log_spec).shape[0])
+    h = int(shape[0])
+    guard = int(spectrum_guard_bins(freq_bins))
+    edge_px = max(4.0, float(h) * float(guard) / max(float(freq_bins), 1.0))
+    kept = []
+    dropped = 0
+    for track in tracks:
+        bbox = track.get("bbox") or (0, 0, 0, 0)
+        y1 = float(bbox[1])
+        y2 = float(bbox[3])
+        cy = 0.5 * (y1 + y2)
+        if cy <= edge_px or cy >= float(h) - edge_px:
+            dropped += 1
+            continue
+        kept.append(track)
+    multi_tracker._tracks = kept
+    return dropped
+
+
 def _finalize_tracks(multi_tracker, log_spec, shape, snr_min_db, keep_snr, max_width_frac):
     """Fit boxes to live energy, collapse duplicates, then prune by SNR.
 
@@ -1443,6 +1669,7 @@ def _finalize_tracks(multi_tracker, log_spec, shape, snr_min_db, keep_snr, max_w
             # A merged box is the union of its parts, so re-fit to trim it back to
             # the energy that is actually there.
             _fit_tracks_to_live_energy(multi_tracker, log_spec, shape, max_width_frac)
+    _drop_guard_edge_tracks(multi_tracker, log_spec, shape)
     _snr_prune_tracks(multi_tracker, log_spec, shape, snr_min_db, keep_snr)
 
 
@@ -2201,7 +2428,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--iq", default=None)
     parser.add_argument("--source", choices=("file", "live"), default="file")
-    parser.add_argument("--dev-args", default="type=x4xx,mgmt_addr=192.168.50.2,addr=192.168.10.2")
+    parser.add_argument(
+        "--dev-args",
+        default=(
+            "type=x4xx,mgmt_addr=192.168.50.2,"
+            "addr=192.168.10.2,second_addr=192.168.11.2,"
+            "third_addr=192.168.12.2,fourth_addr=192.168.13.2"
+        ),
+    )
+    parser.add_argument("--fc", type=float, default=2.44e9, help="Live SDR center frequency Hz")
+    parser.add_argument("--gain", type=float, default=30.0, help="Live SDR RX gain dB")
+    parser.add_argument("--fs", type=float, default=24.576e6, help="Live SDR sample rate Hz")
+    parser.add_argument("--ref", default="", help="Live SDR clock source: internal|external|gpsdo")
+    parser.add_argument("--require-uhd", action="store_true", help="kept for C++ console compatibility")
     parser.add_argument("--mode", choices=("single", "two_stage"), default="single")
     parser.add_argument("--detect", action="store_true",
                         help="enable Stage-1 YOLO + Stage-2 ResNet classification")
@@ -2425,7 +2664,7 @@ def main():
         "--detect-every-sec",
         type=float,
         default=None,
-        help="seconds between Identity snapshot inferences (default 0.90)",
+        help="seconds between Identity snapshot inferences (default 0.50)",
     )
     parser.add_argument(
         "--snapshot-every",
@@ -2562,7 +2801,7 @@ def main():
 
     # Resolve Identity trigger interval (time-based primary).
     interval_candidates = [args.detect_every_sec, args.snapshot_every, args.recog_interval_s]
-    args.detect_every_sec = next((v for v in interval_candidates if v is not None), 0.90)
+    args.detect_every_sec = next((v for v in interval_candidates if v is not None), 0.50)
     args.recog_interval_s = args.detect_every_sec
     if args.snapshot_every_frames <= 0 and int(args.detect_every) > 1:
         # Reuse C++ --detect-every>1 as frame-period trigger when no explicit frame interval.
@@ -2572,9 +2811,8 @@ def main():
     use_drone_capture = args.recog_mode == "drone_capture"
     use_aligned = args.recog_mode == "aligned_two_stage"
     use_sidebar_detect = use_aligned or use_drone_capture
-    if use_sidebar_detect and args.detect_every_sec == 0.90:
-        # Default three_track interval; sidebar/capture modes prefer faster refresh.
-        args.detect_every_sec = 0.50
+    if use_sidebar_detect and args.detect_every_sec == 0.50:
+        # Default three_track interval; sidebar/capture modes keep the same cadence.
         args.recog_interval_s = args.detect_every_sec
     if use_drone_capture and int(args.recog_out_w) == 640 and int(args.recog_out_h) == 480:
         args.recog_out_w = 960
@@ -2592,11 +2830,6 @@ def main():
     args.frame_gap = int(args.frame_gap)
     args.fps = float(args.fps)
     args.time_scale = int(args.time_scale)
-
-    if args.source == "live":
-        emit("ERROR", "Live SDR is disabled in Spectrum Windows console (IQ file only)")
-        emit("EXIT", "1")
-        return 1
 
     proj = find_rfuav_root()
     if not proj:
@@ -2623,6 +2856,7 @@ def main():
     detector = None
     recog_worker = None
     domain_worker = None
+    live_cap = None
     multi_tracker = None
     aligned_worker = None
     drone_capture_state = None
@@ -2954,21 +3188,68 @@ def main():
     else:
         emit("STATUS", "waterfall-only (no detection / no classifier)")
 
-    iq_path = pick_iq(proj, args.iq)
-    emit("LOG", "IQ file: %s" % iq_path)
-    fs = 100e6
-    iq_total_samples = os.path.getsize(iq_path) // 8  # float32 I + float32 Q
-    stream = StreamingWaterfall(
-        iq_path,
-        fft_size=256,
-        fs=fs,
-        time_scale=args.time_scale,
-        frame_gap=args.frame_gap,
-        width=args.width,
-        height=args.height,
-        display_mode=args.display_mode,
-        use_gpu=use_gpu_render,
-    )
+    if args.source == "live":
+        from graphic.uhd_stream import open_live_stream
+
+        emit(
+            "STATUS",
+            "opening live X410 capture fc=%.3f MHz fs=%.3f Msps gain=%.1f dB"
+            % (float(args.fc) / 1e6, float(args.fs) / 1e6, float(args.gain)),
+        )
+        try:
+            live_cap = open_live_stream(
+                dev_args=str(args.dev_args or ""),
+                center_freq=float(args.fc),
+                sample_rate=float(args.fs),
+                gain=float(args.gain),
+                clock_ref=str(args.ref or ""),
+            )
+        except Exception as exc:
+            emit("ERROR", str(exc))
+            emit("EXIT", "1")
+            return 1
+        iq_path = live_cap.ring
+        fs = float(live_cap.actual_sample_rate or args.fs)
+        emit(
+            "LOG",
+            "live capture backend=%s fs=%.3f Msps fc=%.3f MHz"
+            % (
+                getattr(live_cap, "backend", "?"),
+                fs / 1e6,
+                float(getattr(live_cap, "actual_center_freq", args.fc) or args.fc) / 1e6,
+            ),
+        )
+        stream = StreamingWaterfall(
+            live_cap.ring,
+            fft_size=256,
+            fs=fs,
+            time_scale=args.time_scale,
+            frame_gap=args.frame_gap,
+            width=args.width,
+            height=args.height,
+            display_mode=args.display_mode,
+            use_gpu=use_gpu_render,
+        )
+    else:
+        iq_path = pick_iq(proj, args.iq)
+        emit("LOG", "IQ file: %s" % iq_path)
+        fs = 100e6
+        stream = StreamingWaterfall(
+            iq_path,
+            fft_size=256,
+            fs=fs,
+            time_scale=args.time_scale,
+            frame_gap=args.frame_gap,
+            width=args.width,
+            height=args.height,
+            display_mode=args.display_mode,
+            use_gpu=use_gpu_render,
+        )
+
+    if recog_worker is not None:
+        recog_worker.fs = float(fs)
+    if domain_worker is not None:
+        domain_worker.fs = float(fs)
 
     if args.detect and use_sidebar_detect and two_stage_detector is not None:
         from aligned_two_stage import AlignedDetectWorker
@@ -3072,6 +3353,12 @@ def main():
             result = stream.next_frame(copy_spec=need_spec)
             stage_mark("stft_render", t_stage)
             if result is None:
+                if args.source == "live":
+                    if live_cap is not None and not live_cap.alive():
+                        emit("ERROR", getattr(live_cap, "last_error", "") or "live capture stopped")
+                        break
+                    time.sleep(0.02)
+                    continue
                 if args.loop:
                     stream.reset()
                     frame_idx = 0
@@ -3278,12 +3565,14 @@ def main():
                     e_gate = float(live_energy_db)
                     # Same dwell window == same YOLO answer; the live-energy refine
                     # below keeps the cached bands glued to the moving waterfall.
+                    from rfuav_snapshot_recog import iq_file_num_samples
+
                     dom_key = dwell_window_samples(
                         int(getattr(stream, "_small_cursor", 0)),
                         int(getattr(stream, "fft_size", 256)),
                         fs,
                         float(args.recog_duration),
-                        iq_total_samples,
+                        iq_file_num_samples(iq_path),
                     )
                     if dom_key is not None and dom_key == last_domain_key:
                         domain_due = False
@@ -3426,6 +3715,17 @@ def main():
                         ),
                     )
                     last_track_log = now
+                # Overlay builds DETECT before Identity rebind, so copy any label
+                # that landed on this track later in the same frame.
+                if detections and identity_by_id:
+                    for d in detections:
+                        info = identity_by_id.get(int(d.get("track_id") or -1)) or {}
+                        label = str(info.get("label") or "")
+                        prob = float(info.get("prob") or 0.0)
+                        if label and prob >= float(args.conf_threshold):
+                            d["label"] = label
+                            d["prob"] = round(prob, 1)
+                            d["source"] = "identity"
                 # Emit track-only DETECT periodically so sidebar can show scanning boxes
                 if detections and (now - last_track_emit) >= 0.5:
                     for d in detections:
@@ -3564,6 +3864,8 @@ def main():
                         tid = int(entry["track_id"])
                         bbox_recog = list(map(int, entry.get("bbox_recog") or []))
                         bbox_track = list(map(int, track_by_id[tid])) if tid in track_by_id else bbox_recog
+                        if display is not None:
+                            bbox_track = _display_track_bbox(bbox_track, display.shape)
                         det_payload.append(
                             {
                                 "track_id": tid,
@@ -3674,7 +3976,7 @@ def main():
                             last_sig_snap = now
 
             total = stream.total_frames()
-            center_freq_hz = 2400e6
+            center_freq_hz = float(args.fc) if args.source == "live" else 2400e6
             inner_bgr = display
             if args.frame_inner_only:
                 import json
@@ -3838,6 +4140,11 @@ def main():
             elif sleep_t < -2.0 * delay:
                 next_deadline = time.time()  # resync after a stall / pause
     finally:
+        if live_cap is not None:
+            try:
+                live_cap.stop()
+            except Exception:
+                pass
         if aligned_worker is not None:
             aligned_worker.stop()
             try:
@@ -3938,6 +4245,13 @@ def main():
                     else:
                         cache_e = live_sigimg_cache.get(tid) or {}
                         bbox_track = list(cache_e["bbox"]) if cache_e.get("bbox") else bbox_recog
+                    drain_shape = None
+                    if last_sig_live_bgr is not None:
+                        drain_shape = last_sig_live_bgr.shape
+                    elif display is not None:
+                        drain_shape = display.shape
+                    if drain_shape is not None:
+                        bbox_track = _display_track_bbox(bbox_track, drain_shape)
                     det_payload.append(
                         {
                             "track_id": tid,

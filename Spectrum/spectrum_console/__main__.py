@@ -11,7 +11,8 @@ from .main_window import SpectrumMainWindow
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Spectrum Console")
+    app.setApplicationName("X410 Console")
+    app.setStyle("Fusion")
     win = SpectrumMainWindow()
     win.show()
     return app.exec_()

@@ -1,11 +1,11 @@
 # RFUAV author HF ResNet50 — 5 DJI classes (Windows Spectrum console)
-# Absolute paths so Classify_Model/check_cfg work from any cwd.
+# Paths are resolved from this repository; Classify_Model also accepts --cla-weight.
 
-train: C:/Users/admin/Desktop/X410/Spectrum/RFUAV/dataset/_placeholder/train
-val: C:/Users/admin/Desktop/X410/Spectrum/RFUAV/dataset/_placeholder/valid
-save_path: C:/Users/admin/Desktop/X410/Spectrum/results
+train: C:/Users/5201314/X410/Spectrum/RFUAV/dataset/_placeholder/train
+val: C:/Users/5201314/X410/Spectrum/RFUAV/dataset/_placeholder/valid
+save_path: C:/Users/5201314/X410/Spectrum/results
 model: resnet50
-weights: C:/Users/admin/Desktop/X410/Spectrum/weights/weight/exp1/ResNet50.pth
+weights: C:/Users/5201314/X410/Spectrum/weights/weight/exp1/ResNet50.pth
 batch_size: 1
 image_size: 224
 num_classes: 5

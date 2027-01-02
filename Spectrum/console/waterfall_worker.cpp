@@ -136,8 +136,7 @@ QString WaterfallWorker::resolveBridgeScript()
 
 QString WaterfallWorker::resolveLiveBridgeScript()
 {
-    // Live SDR extras were removed with the X410 backup tree.
-    return QString();
+    return resolveBridgeScript();
 }
 
 void WaterfallWorker::start(const WaterfallParams &params)
@@ -146,14 +145,6 @@ void WaterfallWorker::start(const WaterfallParams &params)
         return;
 
     const bool liveMode = (params.source == QStringLiteral("live"));
-#ifdef X410_OFFLINE_SPECTRUM
-    if (liveMode) {
-        emit logMessage(QStringLiteral(
-            "Live SDR is disabled in Windows offline Spectrum build. Use IQ file source.\n"));
-        emit finished(false);
-        return;
-    }
-#endif
 
     const QString bridgePy = liveMode ? resolveLiveBridgeScript() : resolveBridgeScript();
     if (bridgePy.isEmpty()) {
@@ -169,12 +160,17 @@ void WaterfallWorker::start(const WaterfallParams &params)
     args << QStringLiteral("-u") << bridgePy;
 
     if (liveMode) {
+        args << QStringLiteral("--source") << QStringLiteral("live");
         if (!params.devArgs.trimmed().isEmpty())
             args << QStringLiteral("--dev-args") << params.devArgs.trimmed();
         args << QStringLiteral("--require-uhd");
         args << QStringLiteral("--fc") << QString::number(params.centerFreqHz, 'g', 12);
         args << QStringLiteral("--gain") << QString::number(params.rxGainDb, 'g', 6);
         args << QStringLiteral("--fs") << QString::number(params.sampleRateHz, 'g', 12);
+        args << QStringLiteral("--mode") << params.mode;
+        args << QStringLiteral("--display-mode") << params.displayMode;
+        args << QStringLiteral("--scroll-profile") << params.scrollProfile;
+        args << QStringLiteral("--frame-gap") << QString::number(params.frameGap);
         args << QStringLiteral("--fps") << QString::number(params.fps);
         args << QStringLiteral("--time-scale") << QString::number(params.timeScale);
         args << QStringLiteral("--width") << QString::number(params.width);
@@ -182,6 +178,49 @@ void WaterfallWorker::start(const WaterfallParams &params)
         args << QStringLiteral("--workers") << QString::number(params.workers);
         args << QStringLiteral("--jpeg-quality") << QString::number(params.jpegQuality);
         args << QStringLiteral("--frame-inner-only");
+        args << QStringLiteral("--device") << QStringLiteral("cpu");
+        args << QStringLiteral("--recog-mode") << QStringLiteral("three_track");
+        args << QStringLiteral("--box-source") << params.boxSource;
+        args << QStringLiteral("--coast-snr") << QStringLiteral("6.5");
+        args << QStringLiteral("--energy-min-db") << QStringLiteral("2.5");
+        args << QStringLiteral("--box-every") << QString::number(params.boxEvery);
+        args << QStringLiteral("--box-max-miss") << QStringLiteral("5");
+        args << QStringLiteral("--tail-fraction") << QStringLiteral("0.55");
+        args << QStringLiteral("--roi-right-frac") << QStringLiteral("0.75");
+        args << QStringLiteral("--box-max-width-frac") << QStringLiteral("0.85");
+        args << QStringLiteral("--yolo-box-every") << QString::number(params.yoloBoxEvery);
+        args << QStringLiteral("--yolo-box-interval-sec")
+             << QString::number(params.domainIntervalSec);
+        args << QStringLiteral("--domain-max-rows") << QString::number(params.domainMaxRows);
+        args << QStringLiteral("--identity-label-ttl") << QStringLiteral("3");
+        args << QStringLiteral("--identity-max-crops")
+             << QString::number(params.identityMaxCrops);
+        args << QStringLiteral("--identity-max-rows")
+             << QString::number(params.identityMaxRows);
+        args << QStringLiteral("--project-boxes");
+        args << QStringLiteral("--recog-duration") << QStringLiteral("0.1");
+        args << QStringLiteral("--recog-nfft") << QStringLiteral("1024");
+        args << QStringLiteral("--capture-jpeg-quality") << QStringLiteral("85");
+        args << QStringLiteral("--detect-every-sec")
+             << QString::number(params.detectEverySec, 'f', 2);
+        if (params.boxSource == QStringLiteral("energy")) {
+            args << QStringLiteral("--smooth-display");
+            args << QStringLiteral("--no-yolo-refine");
+        }
+        {
+            const QString spectrum = resolveSpectrumRoot();
+            if (!spectrum.isEmpty()) {
+                const QString cla = spectrum + QStringLiteral("/weights/weight/exp1/ResNet50.pth");
+                const QString cfg = spectrum + QStringLiteral("/configs/inference_rfuav5.yaml");
+                const QString det = spectrum + QStringLiteral("/weights/weight/RFUAV_stage1.pt");
+                if (QFileInfo::exists(cla))
+                    args << QStringLiteral("--cla-weight") << QDir::toNativeSeparators(cla);
+                if (QFileInfo::exists(cfg))
+                    args << QStringLiteral("--cfg") << QDir::toNativeSeparators(cfg);
+                if (QFileInfo::exists(det))
+                    args << QStringLiteral("--det-weight") << QDir::toNativeSeparators(det);
+            }
+        }
         if (params.detect) {
             args << QStringLiteral("--detect");
             args << QStringLiteral("--conf-threshold") << QString::number(params.confThreshold);
@@ -216,21 +255,33 @@ void WaterfallWorker::start(const WaterfallParams &params)
         // drone_capture only fills the sidebar and leaves the waterfall bare.
         args << QStringLiteral("--recog-mode") << QStringLiteral("three_track");
         args << QStringLiteral("--box-source") << params.boxSource;
+        args << QStringLiteral("--coast-snr") << QStringLiteral("6.5");
         args << QStringLiteral("--box-every") << QString::number(params.boxEvery);
+        args << QStringLiteral("--box-max-miss") << QStringLiteral("5");
+        args << QStringLiteral("--tail-fraction") << QStringLiteral("0.55");
+        args << QStringLiteral("--roi-right-frac") << QStringLiteral("0.75");
+        args << QStringLiteral("--box-max-width-frac") << QStringLiteral("0.85");
         args << QStringLiteral("--yolo-box-every") << QString::number(params.yoloBoxEvery);
         args << QStringLiteral("--yolo-box-interval-sec")
              << QString::number(params.domainIntervalSec);
         args << QStringLiteral("--domain-max-rows") << QString::number(params.domainMaxRows);
+        args << QStringLiteral("--identity-label-ttl") << QStringLiteral("3");
         args << QStringLiteral("--recog-duration") << QStringLiteral("0.1");
+        args << QStringLiteral("--recog-nfft") << QStringLiteral("1024");
         args << QStringLiteral("--detect-every-sec")
              << QString::number(params.detectEverySec, 'f', 2);
         args << QStringLiteral("--identity-max-crops")
              << QString::number(params.identityMaxCrops);
         args << QStringLiteral("--identity-max-rows")
              << QString::number(params.identityMaxRows);
+        args << QStringLiteral("--project-boxes");
         args << QStringLiteral("--recog-out-w") << QStringLiteral("640");
         args << QStringLiteral("--recog-out-h") << QStringLiteral("480");
         args << QStringLiteral("--capture-jpeg-quality") << QStringLiteral("85");
+        if (params.boxSource == QStringLiteral("energy")) {
+            args << QStringLiteral("--smooth-display");
+            args << QStringLiteral("--no-yolo-refine");
+        }
         const QString spectrum = resolveSpectrumRoot();
         if (!spectrum.isEmpty()) {
             const QString cla = spectrum + QStringLiteral("/weights/weight/exp1/ResNet50.pth");

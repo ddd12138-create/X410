@@ -47,22 +47,26 @@ CMake uses `console/` with `X410_OFFLINE_SPECTRUM=1` (no UHD).
 
 ## Run
 
+PyQt console (no MSVC/Qt build required):
+
 ```bat
-cd /d c:\Users\admin\Desktop\X410\Spectrum
-start_spectrum_console.bat
+cd /d C:\Users\5201314\X410\Spectrum
+python -m spectrum_console
 ```
 
-Or:
+C++ console, after building:
 
 ```bat
-scripts\start_x410_console.bat
+start_spectrum_console.bat
 ```
 
 ### Spectrum tab
 
-1. Source: **IQ file** (Live SDR disabled)
-2. Pick a `pack*_0-1s.iq` under `IQ_dataset`
-3. Enable detection → Balanced / Fast → **Start waterfall**
+1. Source: **Live SDR (X410)** for real-time capture, or **IQ file** for offline playback
+2. Live: set Fc / Gain / Fs, keep default X410 `dev-args`
+3. Enable detection → **Start waterfall**
+
+Expected 5-class labels: `DJIAVATA2`, `DJIFPVCOMBO`, `DJIMAVIC3PRO`, `DJIMINI3`, `DJIMINI4PRO`.
 
 Expected 5-class labels: `DJIAVATA2`, `DJIFPVCOMBO`, `DJIMAVIC3PRO`, `DJIMINI3`, `DJIMINI4PRO`.
 
